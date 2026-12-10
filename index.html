@@ -65,8 +65,9 @@ OneSignalDeferred.push(async OS=>{
   const n=e.notification||{};
   addNotif({id:n.notificationId||String(Date.now()),title:n.title||'টেক্সটাইল খবর',body:n.body||'',url:n.launchURL||'',t:Date.now()},true);
  });
- OS.Notifications.addEventListener('click',e=>{
+ OS.Notifications.addEventListener('click',async e=>{
   const n=e.notification||{};
+  await syncCacheNotifs();
   addNotif({id:n.notificationId||String(Date.now()),title:n.title||'টেক্সটাইল খবর',body:n.body||'',url:n.launchURL||'',t:Date.now()},false);
   openNotifModal();
  });
@@ -153,6 +154,25 @@ function addNotif(item,showBanner){
   toastTimer=setTimeout(()=>{$('toast').hidden=true},6000);
  }
 }
+async function syncCacheNotifs(){
+ if(!('caches' in window))return;
+ try{
+  const cache=await caches.open('th-push-box');
+  const res=await cache.match('/notifs.json');
+  if(!res)return;
+  const list=await res.json();
+  let added=0;
+  for(let i=list.length-1;i>=0;i--){
+   const item=list[i];
+   if(!notifs.some(x=>x.id===item.id)){
+    notifs.unshift(item);
+    unread++;
+    added++;
+   }
+  }
+  if(added){saveNotifs();renderNotifs();}
+ }catch(e){}
+}
 function renderNotifs(){
  $('nclear').hidden=!notifs.length;
  if(!notifs.length){
@@ -168,7 +188,8 @@ function renderNotifs(){
   el.querySelector('p').textContent=notifs[k].body;
  });
 }
-function openNotifModal(){
+async function openNotifModal(){
+ await syncCacheNotifs();
  unread=0;
  saveNotifs();
  renderNotifs();
@@ -209,12 +230,17 @@ $('notif').onclick=openNotifModal;
 $('nclose').onclick=()=>{$('nmodal').hidden=true};
 $('nmodal').onclick=e=>{if(e.target===$('nmodal'))$('nmodal').hidden=true};
 $('toast').onclick=()=>{$('toast').hidden=true;openNotifModal()};
-$('nclear').onclick=()=>{notifs=[];unread=0;saveNotifs();renderNotifs()};
+$('nclear').onclick=async()=>{
+ notifs=[];unread=0;saveNotifs();renderNotifs();
+ if('caches' in window){try{const c=await caches.open('th-push-box');await c.delete('/notifs.json');}catch(e){}}
+};
 $('penable').onclick=()=>{window.OneSignalDeferred=window.OneSignalDeferred||[];
  OneSignalDeferred.push(async OS=>{await OS.Notifications.requestPermission();
   updatePermUI(OS.Notifications.permission);})};
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='ARTICLE')e.target.click()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncCacheNotifs()});
 saveNotifs();
+syncCacheNotifs();
 updatePermUI(typeof Notification!=='undefined'&&Notification.permission==='granted');
 load();setInterval(load,10*60*1000);
 </script>
