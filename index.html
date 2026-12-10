@@ -118,4 +118,126 @@ const CATS={
  'দাম':/price|rate|market|cost|wage|inflation/i
 };
 const bn=n=>n.toLocaleString('bn-BD');
-const ago=d=>{const m=Math.max(1,Math.round
+const ago=d=>{const m=Math.max(1,Math.round((Date.now()-d)/6e4));
+ if(m<60)return bn(m)+' মিনিট আগে';if(m<1440)return bn(Math.round(m/60))+' ঘণ্টা আগে';return bn(Math.round(m/1440))+' দিন আগে'};
+let items=[],cat='সব';
+const $=id=>document.getElementById(id);
+const lastSeen=+localStorage.getItem('lastSeen')||0;
+
+let notifs=JSON.parse(localStorage.getItem('th_notifs')||'[]');
+let unread=+localStorage.getItem('th_unread')||0;
+let toastTimer=null;
+
+function saveNotifs(){
+ localStorage.setItem('th_notifs',JSON.stringify(notifs.slice(0,50)));
+ localStorage.setItem('th_unread',String(unread));
+ $('nbadge').textContent=bn(unread);
+ $('nbadge').hidden=unread<=0;
+}
+function addNotif(item,showBanner){
+ if(notifs.some(x=>x.id===item.id))return;
+ notifs.unshift(item);
+ unread++;
+ saveNotifs();
+ renderNotifs();
+ if(showBanner){
+  $('ttitle').textContent=item.title;
+  $('tbody').textContent=item.body;
+  $('toast').hidden=false;
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>{$('toast').hidden=true},6000);
+ }
+}
+async function syncCacheNotifs(){
+ if(!('caches' in window))return;
+ try{
+  const cache=await caches.open('th-push-box');
+  const res=await cache.match('/notifs.json');
+  if(!res)return;
+  const list=await res.json();
+  let added=0;
+  for(let i=list.length-1;i>=0;i--){
+   const item=list[i];
+   if(!notifs.some(x=>x.id===item.id)){
+    notifs.unshift(item);
+    unread++;
+    added++;
+   }
+  }
+  if(added){saveNotifs();renderNotifs();}
+ }catch(e){}
+}
+function renderNotifs(){
+ $('nclear').hidden=!notifs.length;
+ if(!notifs.length){
+  $('nlist').innerHTML='<div class="nempty">এখনো কোনো নোটিফিকেশন আসেনি। নতুন নোটিশ এলে এখানে জমা হবে।</div>';
+  return;
+ }
+ $('nlist').innerHTML=notifs.map(n=>`<div class="nitem">
+  <div class="meta">${ago(n.t)}</div>
+  <h3></h3><p></p>${n.url?`<a href="${n.url}" target="_blank" rel="noopener">বিস্তারিত দেখুন →</a>`:''}
+ </div>`).join('');
+ [...$('nlist').children].forEach((el,k)=>{
+  el.querySelector('h3').textContent=notifs[k].title;
+  el.querySelector('p').textContent=notifs[k].body;
+ });
+}
+async function openNotifModal(){
+ await syncCacheNotifs();
+ unread=0;
+ saveNotifs();
+ renderNotifs();
+ $('nmodal').hidden=false;
+}
+function updatePermUI(granted){
+ if(!$('pstatus')||!$('penable'))return;
+ if(granted){
+  $('pstatus').textContent='✅ পুশ নোটিফিকেশন চালু আছে';
+  $('penable').hidden=true;
+ }else{
+  $('pstatus').textContent='🔔 সরাসরি নোটিফিকেশন পেতে চালু করুন';
+  $('penable').hidden=false;
+ }
+}
+
+async function load(){
+ $('status').textContent='খবর আনা হচ্ছে…';
+ try{const r=await fetch('news.json?t='+Date.now());items=await r.json();
+  localStorage.setItem('cache',JSON.stringify(items.slice(0,100)));}
+ catch(e){items=JSON.parse(localStorage.getItem('cache')||'[]');}
+ render();localStorage.setItem('lastSeen',Date.now());
+}
+function render(){
+ const q=$('q').value.toLowerCase(),re=CATS[cat];
+ const list=items.filter(i=>(!re||re.test(i.title+' '+i.desc))&&(!q||(i.title+i.desc).toLowerCase().includes(q)));
+ $('status').textContent=list.length?bn(list.length)+'টি খবর':(items.length?'এই ফিল্টারে কোনো খবর নেই।':'খবর আনা যায়নি। ইন্টারনেট দেখে রিফ্রেশ চাপুন।');
+ $('list').innerHTML=list.slice(0,60).map(i=>`<article onclick="window.open('${i.link}','_blank')" role="link" tabindex="0">
+  <div><div class="meta">${i.t>lastSeen?'<span class="new">নতুন</span> ':''}${i.src}, ${ago(i.t)}</div>
+  <h2></h2><p></p></div>${i.img?`<img src="${i.img}" alt="" loading="lazy">`:''}</article>`).join('');
+ [...$('list').children].forEach((el,k)=>{el.querySelector('h2').textContent=list[k].title;el.querySelector('p').textContent=list[k].desc});
+}
+$('chips').innerHTML=Object.keys(CATS).map(c=>`<button class="chip${c===cat?' on':''}">${c}</button>`).join('');
+$('chips').onclick=e=>{if(e.target.className.startsWith('chip')){cat=e.target.textContent;
+ [...$('chips').children].forEach(b=>b.classList.toggle('on',b.textContent===cat));render()}};
+$('q').oninput=render;
+$('refresh').onclick=load;
+$('notif').onclick=openNotifModal;
+$('nclose').onclick=()=>{$('nmodal').hidden=true};
+$('nmodal').onclick=e=>{if(e.target===$('nmodal'))$('nmodal').hidden=true};
+$('toast').onclick=()=>{$('toast').hidden=true;openNotifModal()};
+$('nclear').onclick=async()=>{
+ notifs=[];unread=0;saveNotifs();renderNotifs();
+ if('caches' in window){try{const c=await caches.open('th-push-box');await c.delete('/notifs.json');}catch(e){}}
+};
+if($('penable'))$('penable').onclick=()=>{window.OneSignalDeferred=window.OneSignalDeferred||[];
+ OneSignalDeferred.push(async OS=>{await OS.Notifications.requestPermission();
+  updatePermUI(OS.Notifications.permission);})};
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='ARTICLE')e.target.click()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncCacheNotifs()});
+saveNotifs();
+syncCacheNotifs();
+updatePermUI(typeof Notification!=='undefined'&&Notification.permission==='granted');
+load();setInterval(load,10*60*1000);
+</script>
+</body>
+</html>
