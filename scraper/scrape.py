@@ -1,34 +1,90 @@
-"""প্রতি ১৫ মিনিটে চলে: খবর জমায়, news.json বানায়, নতুন দরকারি খবরে OneSignal দিয়ে নোটিফিকেশন পাঠায়।"""
+"""প্রতি ৫ মিনিটে চলে: টেক্সটাইল, ডিপ্লোমা, শিক্ষক নিবন্ধন, ডিফেন্স/পুলিশ, Bdjobs, LinkedIn, ভর্তি ও ইন্টার্নশিপ খবর এনে Firebase-এ পুশ পাঠায়।"""
 import calendar, json, os, re, time
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urljoin, urlparse
-import feedparser, requests
+import feedparser, requests, urllib3
 from bs4 import BeautifulSoup
+
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+
+try:
+    import firebase_admin
+    from firebase_admin import credentials, messaging
+except ImportError:
+    firebase_admin = None
 
 FEEDS = [
     ("বিটিইবি ও কারিগরি বোর্ড", "https://news.google.com/rss/search?q=site:bteb.gov.bd+OR+%22কারিগরি+শিক্ষা+বোর্ড%22+OR+%22বিটিইবি%22&hl=bn&gl=BD&ceid=BD:bn"),
-    ("টেক্সটাইল ও ডিপ্লোমা", "https://news.google.com/rss/search?q=টেক্সটাইল+OR+%22ডিপ্লোমা+ইন+টেক্সটাইল%22+OR+পলিটেকনিক&hl=bn&gl=BD&ceid=BD:bn"),
-    ("Daily Campus (কারিগরি)", "https://news.google.com/rss/search?q=site:thedailycampus.com+কারিগরি+OR+পলিটেকনিক+OR+ডিপ্লোমা+OR+টেক্সটাইল&hl=bn&gl=BD&ceid=BD:bn"),
+    ("শিক্ষক নিবন্ধন (NTRCA ও কারিগরি)", "https://news.google.com/rss/search?q=(NTRCA+OR+%22শিক্ষক+নিবন্ধন%22+OR+%22ট্রেড+ইনস্ট্রাক্টর%22+OR+%22জুনিয়র+ইনস্ট্রাক্টর%22)+(কারিগরি+OR+টেক্সটাইল+OR+ডিপ্লোমা+OR+পলিটেকনিক+OR+বিজ্ঞপ্তি+OR+ফলাফল)&hl=bn&gl=BD&ceid=BD:bn"),
+    ("ডিফেন্স, পুলিশ ও বাহিনী নিয়োগ", "https://news.google.com/rss/search?q=(%22বাংলাদেশ+সেনাবাহিনী%22+OR+%22সৈনিক+নিয়োগ%22+OR+%22বাংলাদেশ+নৌবাহিনী%22+OR+%22বিমান+বাহিনী%22+OR+%22পুলিশ+নিয়োগ%22+OR+%22বিজিবি+নিয়োগ%22+OR+%22ফায়ার+সার্ভিস%22)+(%22নিয়োগ+বিজ্ঞপ্তি%22+OR+সার্কুলার+OR+ডিপ্লোমা+OR+পাইলট)&hl=bn&gl=BD&ceid=BD:bn"),
+    ("ডিপ্লোমা ও টেক্সটাইল ভর্তি", "https://news.google.com/rss/search?q=(%22ডিপ্লোমা+ভর্তি%22+OR+%22পলিটেকনিক+ভর্তি%22+OR+%22টেক্সটাইল+ভর্তি%22+OR+%22বুটেক্স+ভর্তি%22+OR+%22ডুয়েট+ভর্তি%22+OR+btebadmission+OR+NTEC)+(%22ভর্তি+বিজ্ঞপ্তি%22+OR+আবেদন+OR+মেধাতালিকা+OR+ফলাফল)&hl=bn&gl=BD&ceid=BD:bn"),
+    ("Bdjobs (টেক্সটাইল ও গার্মেন্টস)", "https://news.google.com/rss/search?q=site:jobs.bdjobs.com+(textile+OR+garments+OR+dyeing+OR+spinning+OR+merchandising+OR+knit+OR+woven+OR+rmg)&hl=en&gl=BD&ceid=BD:en"),
+    ("LinkedIn Jobs (Textile & RMG)", "https://news.google.com/rss/search?q=site:linkedin.com/jobs+(textile+OR+garments+OR+%22wet+processing%22+OR+dyeing+OR+merchandising+OR+rmg)+Bangladesh&hl=en&gl=BD&ceid=BD:en"),
+    ("টেক্সটাইল ও কারিগরি চাকরি", "https://news.google.com/rss/search?q=(%22টেক্সটাইল%22+OR+%22গার্মেন্টস%22+OR+%22ডাইং%22+OR+%22স্পিনিং%22+OR+%22বস্ত্র+মন্ত্রণালয়%22+OR+%22বস্ত্র+অধিদপ্তর%22+OR+%22উপ-সহকারী+প্রকৌশলী%22)+(%22নিয়োগ+বিজ্ঞপ্তি%22+OR+চাকরি+OR+সার্কুলার)&hl=bn&gl=BD&ceid=BD:bn"),
+    ("Skill.jobs ও RMG জবস", "https://news.google.com/rss/search?q=(site:skill.jobs+OR+site:shomvob.com)+(textile+OR+garments+OR+merchandising+OR+production)&hl=en&gl=BD&ceid=BD:en"),
+    ("Textile Today (Jobs)", "https://www.textiletoday.com.bd/category/jobs/feed/"),
+    ("টেক্সটাইল ইন্টার্নশিপ ও ট্রেইনি", "https://news.google.com/rss/search?q=(%22textile+internship%22+OR+%22industrial+attachment%22+OR+%22trainee+textile%22+OR+%22garments+internship%22+OR+%22ইন্টার্নশিপ%22+OR+%22ইন্ডাস্ট্রিয়াল+অ্যাটাচমেন্ট%22)+(textile+OR+garments+OR+টেক্সটাইল+OR+গার্মেন্টস)&hl=bn&gl=BD&ceid=BD:bn"),
+    ("টেক্সটাইল ও গার্মেন্টস গাইডলাইন", "https://news.google.com/rss/search?q=(textile+OR+garments+OR+%22wet+processing%22+OR+merchandising+OR+টেক্সটাইল+OR+গার্মেন্টস)+(guideline+OR+career+OR+গাইডলাইন+OR+ক্যারিয়ার+OR+প্রস্তুতি)&hl=bn&gl=BD&ceid=BD:bn"),
+    ("Daily Campus (কারিগরি ও ভর্তি)", "https://news.google.com/rss/search?q=site:thedailycampus.com+(কারিগরি+OR+পলিটেকনিক+OR+ডিপ্লোমা+OR+টেক্সটাইল+OR+বুটেক্স+OR+ডুয়েট+OR+নিবন্ধন)&hl=bn&gl=BD&ceid=BD:bn"),
+    ("জাতীয় অর্থনীতি ও ক্যাম্পাস", "https://news.google.com/rss/search?q=(site:tbsnews.net+OR+site:bonikbarta.net+OR+site:dhakapost.com+OR+site:jagonews24.com)+(গার্মেন্টস+OR+তৈরি+পোশাক+OR+টেক্সটাইল+OR+পলিটেকনিক+OR+রপ্তানি)&hl=bn&gl=BD&ceid=BD:bn"),
+    ("গার্মেন্টস ও রপ্তানি সংগঠন", "https://news.google.com/rss/search?q=BGMEA+OR+BKMEA+OR+BTMA+OR+বিজিএমইএ+OR+বিকেএমইএ+OR+বিটিএমএ&hl=bn&gl=BD&ceid=BD:bn"),
     ("Textile Today", "https://www.textiletoday.com.bd/feed/"),
+    ("Textile Focus", "https://textilefocus.com/feed/"),
+    ("RMG Bangladesh", "https://rmgbd.net/feed/"),
+    ("Textile Learner (গাইডলাইন)", "https://textilelearner.net/feed/"),
     ("Apparel Resources", "https://apparelresources.com/feed/"),
+    ("Fibre2Fashion", "https://www.fibre2fashion.com/rss/news.xml"),
+    ("Ecotextile News", "https://www.ecotextile.com/feed/"),
     ("Sourcing Journal", "https://sourcingjournal.com/feed/"),
-    ("Innovation in Textiles", "https://www.innovationintextiles.com/feed/"),
-    ("Textile Value Chain", "https://textilevaluechain.in/feed/"),
 ]
 
 PAGES = [
+    ("NTRCA (শিক্ষক নিবন্ধন)", "https://ntrca.gov.bd/"),
+    ("বাংলাদেশ সেনাবাহিনী (Join Army)", "https://joinbangladesharmy.army.mil.bd/"),
+    ("বাংলাদেশ নৌবাহিনী (Join Navy)", "https://joinnavy.navy.mil.bd/"),
+    ("বাংলাদেশ বিমান বাহিনী (Air Force)", "https://joinairforce.baf.mil.bd/"),
+    ("বাংলাদেশ পুলিশ (নিয়োগ)", "https://www.police.gov.bd/"),
+    ("বর্ডার গার্ড বাংলাদেশ (BGB)", "https://www.bgb.gov.bd/"),
+    ("বাংলাদেশ ফায়ার সার্ভিস", "http://www.fireservice.gov.bd/"),
+    ("Bdjobs (Garments/Textile)", "https://jobs.bdjobs.com/jobsearch.asp?fcatId=12"),
     ("বিটিইবি (নোটিশ)", "https://bteb.gov.bd/"),
+    ("বিটিইবি অ্যাডমিশন (ভর্তি)", "http://btebadmission.gov.bd/"),
     ("কারিগরি শিক্ষা অধিদপ্তর", "https://techedu.gov.bd/"),
     ("বস্ত্র ও পাট মন্ত্রণালয়", "https://motj.gov.bd/"),
-    ("বস্ত্র অধিদপ্তর", "https://dot.gov.bd/"),
+    ("বস্ত্র অধিদপ্তর (ভর্তি ও নিয়োগ)", "https://dot.gov.bd/"),
+    ("NTEC (নোয়াখালী টেক্সটাইল কলেজ)", "https://ntec.gov.bd/"),
+    ("CTEC (চট্টগ্রাম টেক্সটাইল কলেজ)", "https://ctec.gov.bd/"),
+    ("PTEC (পাবনা টেক্সটাইল কলেজ)", "https://ptec.gov.bd/"),
+    ("BTEC (টাঙ্গাইল টেক্সটাইল কলেজ)", "https://btec.gov.bd/"),
+    ("JTEC (ঝিনাইদহ টেক্সটাইল কলেজ)", "https://jtec.gov.bd/"),
+    ("DWMTEC (রংপুর টেক্সটাইল কলেজ)", "https://dwmtec.gov.bd/"),
+    ("SRTEC (গোপালগঞ্জ টেক্সটাইল কলেজ)", "https://srtec.gov.bd/"),
+    ("DUET (ডুয়েট নোটিশ)", "https://www.duet.ac.bd/"),
+    ("BUTEX (বুটেক্স নোটিশ)", "https://www.butex.edu.bd/"),
+    ("BGMEA (বিজিএমইএ)", "https://www.bgmea.com.bd/"),
+    ("BKMEA (বিকেএমইএ)", "https://bkmea.com/"),
+    ("BTMA (বিটিএমএ)", "https://btmabazar.com/"),
+    ("পাটকল করপোরেশন (BJMC)", "https://bjmc.gov.bd/"),
+    ("পাট অধিদপ্তর", "https://dgjute.gov.bd/"),
+    ("বাংলাদেশ তাঁত বোর্ড", "https://bhb.gov.bd/"),
+    ("রেশম উন্নয়ন বোর্ড", "https://bsb.gov.bd/"),
 ]
 
 NOTIFY = re.compile(
-    r"diploma|polytechnic|textile|btebs?\b|ডিপ্লোমা|পলিটেকনিক|টেক্সটাইল|বস্ত্র|তাঁত|কারিগরি|বিটিইবি|পাট",
+    r"diploma|polytechnic|textile|btebs?\b|duet|butex|ntec|ctec|ptec|btec|jtec|dwmtec|srtec|bgmea|bkmea|btma|"
+    r"bdjobs|linkedin|ntrca|nibondhon|instructor|army|navy|air\s*force|sainik|police|bgb|ansar|fire\s*service|pilot|"
+    r"admission|merit|circular|recruitment|vacancy|job|internship|intern|attachment|trainee|"
+    r"dyeing|wet\s*processing|spinning|merchandising|engineer|sub-assistant|guideline|career|"
+    r"ডিপ্লোমা|পলিটেকনিক|টেক্সটাইল|বস্ত্র|তাঁত|কারিগরি|বিটিইবি|পাট|রেশম|ডুয়েট|বুটেক্স|নোয়াখালী টেক্সটাইল|"
+    r"নিবন্ধন|ইনস্ট্রাক্টর|ট্রেড|সেনাবাহিনী|সৈনিক|নৌবাহিনী|বিমান\s*বাহিনী|পাইলট|পুলিশ|বিজিবি|আনসার|ফায়ার\s*সার্ভিস|"
+    r"ভর্তি|আবেদন|মেধাতালিকা|ফলাফল|রেজাল্ট|নিয়োগ|সার্কুলার|চাকরি|উপ-সহকারী|প্রকৌশলী|ডাইং|স্পিনিং|মার্চেন্ডাইজিং|"
+    r"ইন্টার্নশিপ|অ্যাটাচমেন্ট|ট্রেইনি|গাইডলাইন|গার্মেন্টস|রপ্তানি",
     re.I,
 )
 
 JUNK = re.compile(
-    r"email\s*protected|cdn-cgi|prep\.thedailycampus|স্বায়ত্তশাসিত|সকল\s*নোটিশ|আরও\s*দেখুন|বিস্তারিত|হোম\s*পেজ|যোগাযোগ|গ্যালারি|লগইন|সাবস্ক্রাইব",
+    r"email\s*protected|cdn-cgi|prep\.thedailycampus|স্বায়ত্তশাসিত|সকল\s*নোটিশ|আরও\s*দেখুন|বিস্তারিত|হোম\s*পেজ|যোগাযোগ|গ্যালারি|লগইন|সাবস্ক্রাইব|"
+    r"about\s*us|contact\s*us|privacy\s*policy|sign\s*in|create\s*account|forgot\s*password|apply\s*online|view\s*all",
     re.I,
 )
 
@@ -41,7 +97,7 @@ NOW = int(time.time() * 1000)
 
 def is_clean(title, link):
     t = (title or "").strip()
-    if len(t) < 20 or len(t.split()) < 3:
+    if len(t) < 12 or len(t.split()) < 2:
         return False
     if JUNK.search(t) or JUNK.search(link or ""):
         return False
@@ -50,65 +106,109 @@ def is_clean(title, link):
 
 def get(url):
     try:
-        return requests.get(url, headers=HDR, timeout=30)
-    except requests.exceptions.SSLError:
-        return requests.get(url, headers=HDR, timeout=30, verify=False)
+        return requests.get(url, headers=HDR, timeout=20, verify=False)
+    except Exception:
+        if url.startswith("https://"):
+            return requests.get("http://" + url[8:], headers=HDR, timeout=20, verify=False)
+        raise
 
 
-def from_feeds():
+def fetch_feed(item):
+    name, url = item
     out = []
-    for name, url in FEEDS:
-        try:
-            d = feedparser.parse(get(url).content)
-            is_gnews = "news.google.com" in url
-            for e in d.entries[:25]:
-                title = e.get("title", "").strip()
-                if is_gnews and " - " in title:
-                    title = title.rsplit(" - ", 1)[0].strip()
-                link = e.get("link", "")
-                if not is_clean(title, link):
-                    continue
-                t = calendar.timegm(e.published_parsed) * 1000 if e.get("published_parsed") else NOW
-                img = ""
-                if e.get("media_thumbnail"):
-                    img = e.media_thumbnail[0].get("url", "")
-                desc = "" if is_gnews else BeautifulSoup(e.get("summary", ""), "html.parser").get_text(" ", strip=True)[:220]
-                out.append(dict(title=title, link=link, src=name, t=t, desc=desc, img=img))
-        except Exception as ex:
-            print("FEED FAIL", name, ex)
+    try:
+        d = feedparser.parse(get(url).content)
+        is_gnews = "news.google.com" in url
+        for e in d.entries[:20]:
+            title = re.sub(r"\s+", " ", e.get("title", "")).strip()
+            if is_gnews and " - " in title:
+                title = title.rsplit(" - ", 1)[0].strip()
+            link = e.get("link", "")
+            if not is_clean(title, link):
+                continue
+            t = calendar.timegm(e.published_parsed) * 1000 if e.get("published_parsed") else NOW
+            img = ""
+            if e.get("media_thumbnail"):
+                img = e.media_thumbnail[0].get("url", "")
+            desc = "" if is_gnews else BeautifulSoup(e.get("summary", ""), "html.parser").get_text(" ", strip=True)[:220]
+            out.append(dict(title=title, link=link, src=name, t=t, desc=desc, img=img))
+    except Exception as ex:
+        print("FEED FAIL", name, ex)
     return out
 
 
-def from_pages():
+def fetch_page(item):
+    name, url = item
     out = []
-    for name, url in PAGES:
-        try:
-            soup = BeautifulSoup(get(url).content, "html.parser")
-            for tag in soup(["nav", "header", "footer", "aside", "script", "style"]):
-                tag.decompose()
-            notice_box = soup.select_one("#notice-board, .notice-board") or soup
-            host = urlparse(url).netloc.replace("www.", "")
-            seen = set()
-            for a in notice_box.find_all("a", href=True):
-                text = a.get_text(" ", strip=True)
-                href = a["href"]
-                if href.startswith(("#", "javascript", "mailto", "tel")):
-                    continue
-                link = urljoin(url, href)
-                if host not in urlparse(link).netloc or link in seen or link.rstrip("/") == url.rstrip("/"):
-                    continue
-                if not any(k in link.lower() for k in ("/notices/", "/news/", "/office_order/", ".pdf")):
-                    continue
-                if not is_clean(text, link):
-                    continue
-                seen.add(link)
-                out.append(dict(title=text, link=link, src=name, t=NOW, desc="", img=""))
-        except Exception as ex:
-            print("PAGE FAIL", name, ex)
+    try:
+        soup = BeautifulSoup(get(url).content, "html.parser")
+        for tag in soup(["nav", "header", "footer", "aside", "script", "style"]):
+            tag.decompose()
+        notice_box = soup.select_one("#notice-board, .notice-board, .notice, .notices, marquee")
+        container = notice_box or soup
+        host = urlparse(url).netloc.replace("www.", "")
+        seen = set()
+        for a in container.find_all("a", href=True):
+            text = re.sub(r"\s+", " ", a.get_text(" ", strip=True))
+            href = a["href"]
+            if href.startswith(("#", "javascript", "mailto", "tel")):
+                continue
+            link = urljoin(url, href)
+            if host not in urlparse(link).netloc or link in seen or link.rstrip("/") == url.rstrip("/"):
+                continue
+            if not notice_box and not any(
+                k in link.lower()
+                for k in (
+                    "jobdetails", "/site/notices", "/site/view", "/notice", "/news",
+                    "/office_order", "/admission", "/circular", "/press", "/career",
+                    "/job", "/recruitment", "/intern", "/soldier", "/sailor", "/airmen",
+                    "/officer", "/join", ".pdf"
+                )
+            ):
+                continue
+            if not is_clean(text, link):
+                continue
+            seen.add(link)
+            out.append(dict(title=text, link=link, src=name, t=NOW, desc="", img=""))
+    except Exception as ex:
+        print("PAGE FAIL", name, ex)
     return out
 
 
-def push(items):
+def push_firebase(items):
+    sa_raw = os.getenv("FIREBASE_SERVICE_ACCOUNT")
+    if not (firebase_admin and sa_raw) or not items:
+        return
+    try:
+        if not firebase_admin._apps:
+            cred = credentials.Certificate(json.loads(sa_raw))
+            firebase_admin.initialize_app(cred)
+        android_cfg = messaging.AndroidConfig(priority="high")
+        for it in items[:5]:
+            msg = messaging.Message(
+                notification=messaging.Notification(title=it["src"], body=it["title"]),
+                data={"url": it["link"], "title": it["src"], "body": it["title"]},
+                android=android_cfg,
+                topic="all",
+            )
+            res = messaging.send(msg)
+            print("FCM PUSH", res, it["title"][:50])
+        if len(items) > 5:
+            messaging.send(
+                messaging.Message(
+                    notification=messaging.Notification(
+                        title="টেক্সটাইল খবর",
+                        body=f"আরও {len(items)-5}টি নতুন খবর এসেছে",
+                    ),
+                    android=android_cfg,
+                    topic="all",
+                )
+            )
+    except Exception as ex:
+        print("FCM FAIL", ex)
+
+
+def push_onesignal(items):
     app_id, key = os.getenv("ONESIGNAL_APP_ID"), os.getenv("ONESIGNAL_API_KEY")
     if not (app_id and key) or not items:
         return
@@ -124,7 +224,7 @@ def push(items):
                 "url": it["link"],
             },
         )
-        print("PUSH", r.status_code, it["title"][:50])
+        print("OS PUSH", r.status_code, it["title"][:50])
     if len(items) > 5:
         requests.post(
             "https://api.onesignal.com/notifications?c=push",
@@ -137,21 +237,29 @@ def push(items):
         )
 
 
+def push(items):
+    push_firebase(items)
+    push_onesignal(items)
+
+
 def main():
     first_run = not os.path.exists(OUT)
     raw_old = [] if first_run else json.load(open(OUT, encoding="utf-8"))
     old = {i["link"]: i for i in raw_old if is_clean(i.get("title", ""), i.get("link", ""))}
     fresh = []
-    for it in from_feeds() + from_pages():
-        if it["link"] in old:
-            continue
-        old[it["link"]] = it
-        fresh.append(it)
-    items = sorted(old.values(), key=lambda i: i["t"], reverse=True)[:400]
+    with ThreadPoolExecutor(max_workers=10) as ex:
+        results = list(ex.map(fetch_feed, FEEDS)) + list(ex.map(fetch_page, PAGES))
+    for group in results:
+        for it in group:
+            if it["link"] in old:
+                continue
+            old[it["link"]] = it
+            fresh.append(it)
+    items = sorted(old.values(), key=lambda i: i["t"], reverse=True)[:600]
     json.dump(items, open(OUT, "w", encoding="utf-8"), ensure_ascii=False)
     print("new:", len(fresh), "total:", len(items))
     if not first_run and len(old) > len(fresh):
-        push([i for i in fresh if NOTIFY.search(i["title"] + " " + i["desc"])])
+        push([i for i in fresh if NOTIFY.search(i["src"] + " " + i["title"] + " " + i["desc"])])
 
 
 main()
