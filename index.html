@@ -21,7 +21,8 @@ h1{margin:0;font-size:28px;font-weight:700}
 .bar{display:flex;gap:8px;margin-top:12px}
 .bar input{flex:1;min-width:0;padding:9px 12px;border-radius:8px;border:0;font:inherit}
 button{font:inherit;cursor:pointer}
-.ic{background:rgba(255,255,255,.15);color:#fff;border:0;border-radius:8px;padding:0 12px}
+.ic{position:relative;background:rgba(255,255,255,.15);color:#fff;border:0;border-radius:8px;padding:0 12px}
+.badge{position:absolute;top:-5px;right:-5px;background:var(--madder);color:#fff;font-size:11px;font-weight:700;min-width:18px;height:18px;line-height:18px;border-radius:9px;padding:0 4px;text-align:center}
 .chips{display:flex;gap:8px;overflow-x:auto;padding:12px 16px;position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);z-index:2;scrollbar-width:none}
 .chip{white-space:nowrap;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:20px;padding:4px 14px}
 .chip.on{background:var(--indigo);color:#fff;border-color:var(--indigo)}
@@ -33,12 +34,43 @@ article p{margin:0;color:var(--muted);font-size:14px;display:-webkit-box;-webkit
 .meta{font-size:13px;color:var(--muted);margin-bottom:2px}
 .new{color:var(--madder);font-weight:700}
 img{width:84px;height:84px;object-fit:cover;border-radius:8px;flex:none;background:var(--line)}
+.toast{position:fixed;top:12px;left:12px;right:12px;max-width:520px;margin:0 auto;background:var(--indigo);color:#fff;border:1px solid rgba(255,255,255,.22);border-radius:12px;padding:12px 14px;box-shadow:0 8px 24px rgba(0,0,0,.35);z-index:30;cursor:pointer}
+.toast strong{display:block;font-size:15px}
+.toast span{display:block;font-size:13px;opacity:.9}
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center;z-index:20}
+.modal-bg[hidden]{display:none}
+.modal{background:var(--card);color:var(--ink);width:100%;max-width:540px;max-height:80vh;border-radius:16px 16px 0 0;display:flex;flex-direction:column;overflow:hidden}
+.mhead{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--line)}
+.mhead h2{margin:0;font-size:18px}
+.mclose{background:none;border:0;color:var(--ink);font-size:20px;padding:4px 8px}
+.pbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 16px;background:var(--bg);border-bottom:1px solid var(--line);font-size:14px}
+.pbtn{background:var(--indigo);color:#fff;border:0;border-radius:8px;padding:6px 12px;font-size:13px}
+.nlist{overflow-y:auto;padding:0 16px 20px;flex:1}
+.nitem{padding:12px 0;border-bottom:1px solid var(--line)}
+.nitem h3{margin:0 0 2px;font-size:16px;font-weight:700}
+.nitem p{margin:0 0 4px;font-size:14px;color:var(--ink)}
+.nitem a{color:var(--madder);font-size:13px;font-weight:700;text-decoration:none}
+.nempty{text-align:center;color:var(--muted);padding:32px 12px;font-size:14px}
+.nclear{background:none;border:1px solid var(--line);color:var(--muted);border-radius:8px;padding:4px 10px;font-size:12px}
 :focus-visible{outline:2px solid var(--madder);outline-offset:2px}
 </style>
 <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
 <script>
 window.OneSignalDeferred=window.OneSignalDeferred||[];
-OneSignalDeferred.push(async OS=>{await OS.init({appId:"a79b6331-0f50-4b94-b60b-c3fcb6f1dfe8"})});
+OneSignalDeferred.push(async OS=>{
+ await OS.init({appId:"a79b6331-0f50-4b94-b60b-c3fcb6f1dfe8"});
+ updatePermUI(OS.Notifications.permission);
+ OS.Notifications.addEventListener('permissionChange',p=>updatePermUI(p));
+ OS.Notifications.addEventListener('foregroundWillDisplay',e=>{
+  const n=e.notification||{};
+  addNotif({id:n.notificationId||String(Date.now()),title:n.title||'টেক্সটাইল খবর',body:n.body||'',url:n.launchURL||'',t:Date.now()},true);
+ });
+ OS.Notifications.addEventListener('click',e=>{
+  const n=e.notification||{};
+  addNotif({id:n.notificationId||String(Date.now()),title:n.title||'টেক্সটাইল খবর',body:n.body||'',url:n.launchURL||'',t:Date.now()},false);
+  openNotifModal();
+ });
+});
 </script>
 </head>
 <body>
@@ -48,7 +80,7 @@ OneSignalDeferred.push(async OS=>{await OS.init({appId:"a79b6331-0f50-4b94-b60b-
   <div class="bar">
     <input id="q" type="search" placeholder="খবর খুঁজুন" aria-label="খবর খুঁজুন">
     <button class="ic" id="refresh" aria-label="রিফ্রেশ">রিফ্রেশ</button>
-    <button class="ic" id="notif" aria-label="নোটিফিকেশন">🔔</button>
+    <button class="ic" id="notif" aria-label="নোটিফিকেশন">🔔<span class="badge" id="nbadge" hidden>0</span></button>
   </div>
 </header>
 <div class="chips" id="chips"></div>
@@ -56,6 +88,29 @@ OneSignalDeferred.push(async OS=>{await OS.init({appId:"a79b6331-0f50-4b94-b60b-
   <div class="status" id="status">খবর আনা হচ্ছে…</div>
   <div id="list"></div>
 </main>
+
+<div class="toast" id="toast" hidden>
+  <strong id="ttitle"></strong>
+  <span id="tbody"></span>
+</div>
+
+<div class="modal-bg" id="nmodal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-label="নোটিফিকেশন বক্স">
+    <div class="mhead">
+      <h2>🔔 অ্যাপ নোটিফিকেশন</h2>
+      <div>
+        <button class="nclear" id="nclear" hidden>সব মুছুন</button>
+        <button class="mclose" id="nclose" aria-label="বন্ধ করুন">✕</button>
+      </div>
+    </div>
+    <div class="pbar">
+      <span id="pstatus">পুশ নোটিফিকেশন স্ট্যাটাস যাচাই হচ্ছে…</span>
+      <button class="pbtn" id="penable">চালু করুন</button>
+    </div>
+    <div class="nlist" id="nlist"></div>
+  </div>
+</div>
+
 <script>
 const CATS={
  'সব':null,
@@ -68,12 +123,66 @@ const CATS={
  'দাম':/price|rate|market|cost|wage|inflation/i
 };
 const bn=n=>n.toLocaleString('bn-BD');
-const strip=h=>new DOMParser().parseFromString(h||'','text/html').body.textContent.trim();
 const ago=d=>{const m=Math.max(1,Math.round((Date.now()-d)/6e4));
  if(m<60)return bn(m)+' মিনিট আগে';if(m<1440)return bn(Math.round(m/60))+' ঘণ্টা আগে';return bn(Math.round(m/1440))+' দিন আগে'};
 let items=[],cat='সব';
 const $=id=>document.getElementById(id);
 const lastSeen=+localStorage.getItem('lastSeen')||0;
+
+let notifs=JSON.parse(localStorage.getItem('th_notifs')||'[]');
+let unread=+localStorage.getItem('th_unread')||0;
+let toastTimer=null;
+
+function saveNotifs(){
+ localStorage.setItem('th_notifs',JSON.stringify(notifs.slice(0,50)));
+ localStorage.setItem('th_unread',String(unread));
+ $('nbadge').textContent=bn(unread);
+ $('nbadge').hidden=unread<=0;
+}
+function addNotif(item,showBanner){
+ if(notifs.some(x=>x.id===item.id))return;
+ notifs.unshift(item);
+ unread++;
+ saveNotifs();
+ renderNotifs();
+ if(showBanner){
+  $('ttitle').textContent=item.title;
+  $('tbody').textContent=item.body;
+  $('toast').hidden=false;
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>{$('toast').hidden=true},6000);
+ }
+}
+function renderNotifs(){
+ $('nclear').hidden=!notifs.length;
+ if(!notifs.length){
+  $('nlist').innerHTML='<div class="nempty">এখনো কোনো নোটিফিকেশন আসেনি। নতুন নোটিশ এলে এখানে জমা হবে।</div>';
+  return;
+ }
+ $('nlist').innerHTML=notifs.map(n=>`<div class="nitem">
+  <div class="meta">${ago(n.t)}</div>
+  <h3></h3><p></p>${n.url?`<a href="${n.url}" target="_blank" rel="noopener">বিস্তারিত দেখুন →</a>`:''}
+ </div>`).join('');
+ [...$('nlist').children].forEach((el,k)=>{
+  el.querySelector('h3').textContent=notifs[k].title;
+  el.querySelector('p').textContent=notifs[k].body;
+ });
+}
+function openNotifModal(){
+ unread=0;
+ saveNotifs();
+ renderNotifs();
+ $('nmodal').hidden=false;
+}
+function updatePermUI(granted){
+ if(granted){
+  $('pstatus').textContent='✅ পুশ নোটিফিকেশন চালু আছে';
+  $('penable').hidden=true;
+ }else{
+  $('pstatus').textContent='🔔 সরাসরি নোটিফিকেশন পেতে চালু করুন';
+  $('penable').hidden=false;
+ }
+}
 
 async function load(){
  $('status').textContent='খবর আনা হচ্ছে…';
@@ -96,10 +205,17 @@ $('chips').onclick=e=>{if(e.target.className.startsWith('chip')){cat=e.target.te
  [...$('chips').children].forEach(b=>b.classList.toggle('on',b.textContent===cat));render()}};
 $('q').oninput=render;
 $('refresh').onclick=load;
-$('notif').onclick=()=>{window.OneSignalDeferred=window.OneSignalDeferred||[];
+$('notif').onclick=openNotifModal;
+$('nclose').onclick=()=>{$('nmodal').hidden=true};
+$('nmodal').onclick=e=>{if(e.target===$('nmodal'))$('nmodal').hidden=true};
+$('toast').onclick=()=>{$('toast').hidden=true;openNotifModal()};
+$('nclear').onclick=()=>{notifs=[];unread=0;saveNotifs();renderNotifs()};
+$('penable').onclick=()=>{window.OneSignalDeferred=window.OneSignalDeferred||[];
  OneSignalDeferred.push(async OS=>{await OS.Notifications.requestPermission();
-  alert(OS.Notifications.permission?'নোটিফিকেশন চালু হয়েছে':'অনুমতি দেওয়া হয়নি')})};
+  updatePermUI(OS.Notifications.permission);})};
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='ARTICLE')e.target.click()});
+saveNotifs();
+updatePermUI(typeof Notification!=='undefined'&&Notification.permission==='granted');
 load();setInterval(load,10*60*1000);
 </script>
 </body>
