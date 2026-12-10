@@ -110,13 +110,19 @@ OneSignalDeferred.push(async OS=>{
 const CATS={
  'সব':null,
  'ডিপ্লোমা':/diploma|polytechnic|textile institute|ডিপ্লোমা|পলিটেকনিক|টেক্সটাইল ইনস্টিটিউট/i,
+ 'ভর্তি':/admission|merit|ntec|ctec|ptec|btec|jtec|dwmtec|srtec|duet|butex|ভর্তি|আবেদন|মেধাতালিকা|ডুয়েট|বুটেক্স|নোয়াখালী টেক্সটাইল/i,
+ 'নিবন্ধন':/ntrca|nibondhon|instructor|নিবন্ধন|ইনস্ট্রাক্টর|ট্রেড/i,
+ 'ডিফেন্স ও পুলিশ':/army|navy|air force|sainik|police|bgb|ansar|fire service|pilot|সেনাবাহিনী|সৈনিক|নৌবাহিনী|বিমান বাহিনী|পাইলট|পুলিশ|বিজিবি|আনসার|ফায়ার সার্ভিস/i,
+ 'চাকরি':/bdjobs|linkedin|job|jobs|recruitment|vacancy|circular|নিয়োগ|চাকরি|সার্কুলার|পদ|প্রকৌশলী/i,
+ 'ইন্টার্নশিপ':/internship|intern|attachment|trainee|ইন্টার্নশিপ|অ্যাটাচমেন্ট|ট্রেইনি/i,
+ 'গাইডলাইন':/guideline|career|tips|wet processing|merchandising|গাইডলাইন|ক্যারিয়ার|প্রস্তুতি/i,
  'কারিগরি':/technical|vocational|bteb|কারিগরি|বিটিইবি/i,
- 'সুতা':/yarn|spinning|cotton|fibre|fiber|সুতা|তুলা/i,
- 'কাপড়':/fabric|weav|knit|denim|dyeing|textile mill|কাপড়|তাঁত|বস্ত্র/i,
- 'গার্মেন্টস':/garment|apparel|rmg|fashion|brand|factory|গার্মেন্টস|পোশাক/i,
+ 'গার্মেন্টস':/garment|apparel|rmg|bgmea|bkmea|গার্মেন্টস|পোশাক/i,
+ 'সুতা ও কাপড়':/yarn|spinning|cotton|fabric|weav|knit|denim|dyeing|btma|সুতা|তুলা|কাপড়|তাঁত|বস্ত্র/i,
  'রপ্তানি':/export|import|tariff|trade|duty|shipment|রপ্তানি|আমদানি|শুল্ক/i,
  'দাম':/price|rate|market|cost|wage|inflation/i
 };
+
 const bn=n=>n.toLocaleString('bn-BD');
 const ago=d=>{const m=Math.max(1,Math.round((Date.now()-d)/6e4));
  if(m<60)return bn(m)+' মিনিট আগে';if(m<1440)return bn(Math.round(m/60))+' ঘণ্টা আগে';return bn(Math.round(m/1440))+' দিন আগে'};
@@ -209,7 +215,7 @@ async function load(){
 }
 function render(){
  const q=$('q').value.toLowerCase(),re=CATS[cat];
- const list=items.filter(i=>(!re||re.test(i.title+' '+i.desc))&&(!q||(i.title+i.desc).toLowerCase().includes(q)));
+ const list=items.filter(i=>(!re||re.test(i.src+' '+i.title+' '+i.desc))&&(!q||(i.title+i.desc).toLowerCase().includes(q)));
  $('status').textContent=list.length?bn(list.length)+'টি খবর':(items.length?'এই ফিল্টারে কোনো খবর নেই।':'খবর আনা যায়নি। ইন্টারনেট দেখে রিফ্রেশ চাপুন।');
  $('list').innerHTML=list.slice(0,60).map(i=>`<article onclick="window.open('${i.link}','_blank')" role="link" tabindex="0">
   <div><div class="meta">${i.t>lastSeen?'<span class="new">নতুন</span> ':''}${i.src}, ${ago(i.t)}</div>
