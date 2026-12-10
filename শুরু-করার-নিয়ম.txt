@@ -1,0 +1,11 @@
+১) github.com এ ফ্রি অ্যাকাউন্ট খুলে একটা নতুন Public repository বানান (নাম: textile-news)।
+২) এই ফোল্ডারের সব ফাইল (লুকানো .github ফোল্ডারসহ) repository তে আপলোড করুন।
+৩) onesignal.com এ ফ্রি অ্যাকাউন্ট খুলে নতুন App → Web → আপনার সাইটের লিংক দিন।
+   সেখান থেকে "App ID" ও "REST API Key" নিন।
+৪) index.html এ YOUR-ONESIGNAL-APP-ID এর জায়গায় App ID বসান।
+৫) GitHub → Settings → Secrets and variables → Actions → New secret:
+   ONESIGNAL_APP_ID  = আপনার App ID
+   ONESIGNAL_API_KEY = আপনার REST API Key
+৬) GitHub → Settings → Pages → Branch: main, folder: / (root) → Save। লিংক পাবেন।
+৭) GitHub → Actions → news → Run workflow চাপুন। (প্রথমবার শুধু খবর জমবে, নোটিফিকেশন যাবে না।)
+৮) pwabuilder.com এ সাইটের লিংক দিয়ে APK নিন।
