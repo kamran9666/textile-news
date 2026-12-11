@@ -207,12 +207,16 @@ function updatePermUI(granted){
 }
 
 async function load(){
- $('status').textContent='খবর আনা হচ্ছে…';
+ $('status').textContent='খবর আনা হচ্ছে...';
  try{const r=await fetch('news.json?t='+Date.now());items=await r.json();
-  localStorage.setItem('cache',JSON.stringify(items.slice(0,100)));}
+  localStorage.setItem('cache',JSON.stringify(items.slice(0,100)));
+  const prev=+localStorage.getItem('lastSeen')||0;
+  if(prev)items.filter(i=>i.t>prev).slice(0,15).reverse().forEach(i=>addNotif(i,false));
+ }
  catch(e){items=JSON.parse(localStorage.getItem('cache')||'[]');}
  render();localStorage.setItem('lastSeen',Date.now());
 }
+
 function render(){
  const q=$('q').value.toLowerCase(),re=CATS[cat];
  const list=items.filter(i=>(!re||re.test(i.src+' '+i.title+' '+i.desc))&&(!q||(i.title+i.desc).toLowerCase().includes(q)));
