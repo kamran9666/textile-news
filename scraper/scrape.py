@@ -292,13 +292,13 @@ def main():
     fresh = []
     with ThreadPoolExecutor(max_workers=10) as ex:
         results = list(ex.map(fetch_feed, FEEDS)) + list(ex.map(fetch_page, PAGES))
-  for group in results:
-        for it in group:
-            if it["link"] in old:
-                continue
-            it["t"] = NOW
-            old[it["link"]] = it
-            fresh.append(it)
+    for group in results:
+         for it in group:
+              if it["link"] in old:
+                  continue
+              it["t"] = NOW
+              old[it["link"]] = it
+              fresh.append(it)
 
 
     items = sorted(old.values(), key=lambda i: i["t"], reverse=True)[:600]
