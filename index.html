@@ -183,10 +183,13 @@ function renderNotifs(){
   <div class="meta">${ago(n.t)}</div>
   <h3></h3><p></p>${n.url?`<a href="${n.url}" target="_blank" rel="noopener">বিস্তারিত দেখুন →</a>`:''}
  </div>`).join('');
- [...$('nlist').children].forEach((el,k)=>{
-  el.querySelector('h3').textContent=notifs[k].title;
-  el.querySelector('p').textContent=notifs[k].body;
- });
+   [...$('nlist').children].forEach((el,k)=>{
+    el.querySelector('h3').textContent=notifs[k].title;
+    el.querySelector('p').textContent=notifs[k].body;
+    const u=notifs[k].url||notifs[k].link;
+    if(u){el.style.cursor='pointer';el.onclick=e=>{if(e.target.tagName!=='A')window.open(u,'_blank');};}
+  });
+
 }
 async function openNotifModal(){
  await syncCacheNotifs();
@@ -221,7 +224,8 @@ function render(){
  const q=$('q').value.toLowerCase(),re=CATS[cat];
  const list=items.filter(i=>(!re||re.test(i.src+' '+i.title+' '+i.desc))&&(!q||(i.title+i.desc).toLowerCase().includes(q)));
  $('status').textContent=list.length?bn(list.length)+'টি খবর':(items.length?'এই ফিল্টারে কোনো খবর নেই।':'খবর আনা যায়নি। ইন্টারনেট দেখে রিফ্রেশ চাপুন।');
- $('list').innerHTML=list.slice(0,60).map(i=>`<article onclick="window.open('${i.link}','_blank')" role="link" tabindex="0">
+ $('list').innerHTML=list.filter((i,k)=>k<60||i.t>=Date.now()-172800000)
+.map(i=>`<article onclick="window.open('${i.link}','_blank')" role="link" tabindex="0">
   <div><div class="meta">${i.t>lastSeen?'<span class="new">নতুন</span> ':''}${i.src}, ${ago(i.t)}</div>
   <h2></h2><p></p></div>${i.img?`<img src="${i.img}" alt="" loading="lazy">`:''}</article>`).join('');
  [...$('list').children].forEach((el,k)=>{el.querySelector('h2').textContent=list[k].title;el.querySelector('p').textContent=list[k].desc});
