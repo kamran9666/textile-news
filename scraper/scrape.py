@@ -1,4 +1,4 @@
-"""প্রতি ৫ মিনিটে চলে: শুধু সাম্প্রতিক (গত ৩০ দিনের) টেক্সটাইল, ডিপ্লোমা, নিবন্ধন, ডিফেন্স, Bdjobs, LinkedIn ও ভর্তি খবর আনে।"""
+"""প্রতি ২ মিনিটে চলে: আসল প্রকাশের তারিখসহ শুধু গত ২ দিনের (৪৮ ঘণ্টার) টেক্সটাইল, ডিপ্লোমা, নিবন্ধন, ডিফেন্স, Bdjobs ও ভর্তি খবর রাখে।"""
 import calendar, datetime, json, os, re, time
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urljoin, urlparse
@@ -14,20 +14,20 @@ except ImportError:
     firebase_admin = None
 
 FEEDS = [
-    ("বিটিইবি ও কারিগরি বোর্ড", "https://news.google.com/rss/search?q=(site:bteb.gov.bd+OR+%22কারিগরি+শিক্ষা+বোর্ড%22+OR+%22বিটিইবি%22)+when:14d&hl=bn&gl=BD&ceid=BD:bn"),
-    ("শিক্ষক নিবন্ধন (NTRCA ও কারিগরি)", "https://news.google.com/rss/search?q=(NTRCA+OR+%22শিক্ষক+নিবন্ধন%22+OR+%22ট্রেড+ইনস্ট্রাক্টর%22+OR+%22জুনিয়র+ইনস্ট্রাক্টর%22)+(কারিগরি+OR+টেক্সটাইল+OR+ডিপ্লোমা+OR+পলিটেকনিক+OR+বিজ্ঞপ্তি+OR+ফলাফল)+when:14d&hl=bn&gl=BD&ceid=BD:bn"),
-    ("ডিফেন্স, পুলিশ ও বাহিনী নিয়োগ", "https://news.google.com/rss/search?q=(%22বাংলাদেশ+সেনাবাহিনী%22+OR+%22সৈনিক+নিয়োগ%22+OR+%22বাংলাদেশ+নৌবাহিনী%22+OR+%22বিমান+বাহিনী%22+OR+%22পুলিশ+নিয়োগ%22+OR+%22বিজিবি+নিয়োগ%22+OR+%22ফায়ার+সার্ভিস%22)+(%22নিয়োগ+বিজ্ঞপ্তি%22+OR+সার্কুলার+OR+ডিপ্লোমা+OR+পাইলট)+when:14d&hl=bn&gl=BD&ceid=BD:bn"),
-    ("ডিপ্লোমা ও টেক্সটাইল ভর্তি", "https://news.google.com/rss/search?q=(%22ডিপ্লোমা+ভর্তি%22+OR+%22পলিটেকনিক+ভর্তি%22+OR+%22টেক্সটাইল+ভর্তি%22+OR+%22বুটেক্স+ভর্তি%22+OR+%22ডুয়েট+ভর্তি%22+OR+btebadmission+OR+NTEC)+(%22ভর্তি+বিজ্ঞপ্তি%22+OR+আবেদন+OR+মেধাতালিকা+OR+ফলাফল)+when:14d&hl=bn&gl=BD&ceid=BD:bn"),
-    ("Bdjobs (টেক্সটাইল ও গার্মেন্টস)", "https://news.google.com/rss/search?q=site:jobs.bdjobs.com+(textile+OR+garments+OR+dyeing+OR+spinning+OR+merchandising+OR+knit+OR+woven+OR+rmg)+when:14d&hl=en&gl=BD&ceid=BD:en"),
-    ("LinkedIn Jobs (Textile & RMG)", "https://news.google.com/rss/search?q=site:linkedin.com/jobs+(textile+OR+garments+OR+%22wet+processing%22+OR+dyeing+OR+merchandising+OR+rmg)+Bangladesh+when:14d&hl=en&gl=BD&ceid=BD:en"),
-    ("টেক্সটাইল ও কারিগরি চাকরি", "https://news.google.com/rss/search?q=(%22টেক্সটাইল%22+OR+%22গার্মেন্টস%22+OR+%22ডাইং%22+OR+%22স্পিনিং%22+OR+%22বস্ত্র+মন্ত্রণালয়%22+OR+%22বস্ত্র+অধিদপ্তর%22+OR+%22উপ-সহকারী+প্রকৌশলী%22)+(%22নিয়োগ+বিজ্ঞপ্তি%22+OR+চাকরি+OR+সার্কুলার)+when:14d&hl=bn&gl=BD&ceid=BD:bn"),
-    ("Skill.jobs ও RMG জবস", "https://news.google.com/rss/search?q=(site:skill.jobs+OR+site:shomvob.com)+(textile+OR+garments+OR+merchandising+OR+production)+when:14d&hl=en&gl=BD&ceid=BD:en"),
+    ("বিটিইবি ও কারিগরি বোর্ড", "https://news.google.com/rss/search?q=(site:bteb.gov.bd+OR+%22কারিগরি+শিক্ষা+বোর্ড%22+OR+%22বিটিইবি%22)+when:2d&hl=bn&gl=BD&ceid=BD:bn"),
+    ("শিক্ষক নিবন্ধন (NTRCA ও কারিগরি)", "https://news.google.com/rss/search?q=(NTRCA+OR+%22শিক্ষক+নিবন্ধন%22+OR+%22ট্রেড+ইনস্ট্রাক্টর%22+OR+%22জুনিয়র+ইনস্ট্রাক্টর%22)+(কারিগরি+OR+টেক্সটাইল+OR+ডিপ্লোমা+OR+পলিটেকনিক+OR+বিজ্ঞপ্তি+OR+ফলাফল)+when:2d&hl=bn&gl=BD&ceid=BD:bn"),
+    ("ডিফেন্স, পুলিশ ও বাহিনী নিয়োগ", "https://news.google.com/rss/search?q=(%22বাংলাদেশ+সেনাবাহিনী%22+OR+%22সৈনিক+নিয়োগ%22+OR+%22বাংলাদেশ+নৌবাহিনী%22+OR+%22বিমান+বাহিনী%22+OR+%22পুলিশ+নিয়োগ%22+OR+%22বিজিবি+নিয়োগ%22+OR+%22ফায়ার+সার্ভিস%22)+(%22নিয়োগ+বিজ্ঞপ্তি%22+OR+সার্কুলার+OR+ডিপ্লোমা+OR+পাইলট)+when:2d&hl=bn&gl=BD&ceid=BD:bn"),
+    ("ডিপ্লোমা ও টেক্সটাইল ভর্তি", "https://news.google.com/rss/search?q=(%22ডিপ্লোমা+ভর্তি%22+OR+%22পলিটেকনিক+ভর্তি%22+OR+%22টেক্সটাইল+ভর্তি%22+OR+%22বুটেক্স+ভর্তি%22+OR+%22ডুয়েট+ভর্তি%22+OR+btebadmission+OR+NTEC)+(%22ভর্তি+বিজ্ঞপ্তি%22+OR+আবেদন+OR+মেধাতালিকা+OR+ফলাফল)+when:2d&hl=bn&gl=BD&ceid=BD:bn"),
+    ("Bdjobs (টেক্সটাইল ও গার্মেন্টস)", "https://news.google.com/rss/search?q=site:jobs.bdjobs.com+(textile+OR+garments+OR+dyeing+OR+spinning+OR+merchandising+OR+knit+OR+woven+OR+rmg)+when:2d&hl=en&gl=BD&ceid=BD:en"),
+    ("LinkedIn Jobs (Textile & RMG)", "https://news.google.com/rss/search?q=site:linkedin.com/jobs+(textile+OR+garments+OR+%22wet+processing%22+OR+dyeing+OR+merchandising+OR+rmg)+Bangladesh+when:2d&hl=en&gl=BD&ceid=BD:en"),
+    ("টেক্সটাইল ও কারিগরি চাকরি", "https://news.google.com/rss/search?q=(%22টেক্সটাইল%22+OR+%22গার্মেন্টস%22+OR+%22ডাইং%22+OR+%22স্পিনিং%22+OR+%22বস্ত্র+মন্ত্রণালয়%22+OR+%22বস্ত্র+অধিদপ্তর%22+OR+%22উপ-সহকারী+প্রকৌশলী%22)+(%22নিয়োগ+বিজ্ঞপ্তি%22+OR+চাকরি+OR+সার্কুলার)+when:2d&hl=bn&gl=BD&ceid=BD:bn"),
+    ("Skill.jobs ও RMG জবস", "https://news.google.com/rss/search?q=(site:skill.jobs+OR+site:shomvob.com)+(textile+OR+garments+OR+merchandising+OR+production)+when:2d&hl=en&gl=BD&ceid=BD:en"),
     ("Textile Today (Jobs)", "https://www.textiletoday.com.bd/category/jobs/feed/"),
-    ("টেক্সটাইল ইন্টার্নশিপ ও ট্রেইনি", "https://news.google.com/rss/search?q=(%22textile+internship%22+OR+%22industrial+attachment%22+OR+%22trainee+textile%22+OR+%22garments+internship%22+OR+%22ইন্টার্নশিপ%22+OR+%22ইন্ডাস্ট্রিয়াল+অ্যাটাচমেন্ট%22)+(textile+OR+garments+OR+টেক্সটাইল+OR+গার্মেন্টস)+when:14d&hl=bn&gl=BD&ceid=BD:bn"),
-    ("টেক্সটাইল ও গার্মেন্টস গাইডলাইন", "https://news.google.com/rss/search?q=(textile+OR+garments+OR+%22wet+processing%22+OR+merchandising+OR+টেক্সটাইল+OR+গার্মেন্টস)+(guideline+OR+career+OR+গাইডলাইন+OR+ক্যারিয়ার+OR+প্রস্তুতি)+when:14d&hl=bn&gl=BD&ceid=BD:bn"),
-    ("Daily Campus (কারিগরি ও ভর্তি)", "https://news.google.com/rss/search?q=site:thedailycampus.com+(কারিগরি+OR+পলিটেকনিক+OR+ডিপ্লোমা+OR+টেক্সটাইল+OR+বুটেক্স+OR+ডুয়েট+OR+নিবন্ধন)+when:14d&hl=bn&gl=BD&ceid=BD:bn"),
-    ("জাতীয় অর্থনীতি ও ক্যাম্পাস", "https://news.google.com/rss/search?q=(site:tbsnews.net+OR+site:bonikbarta.net+OR+site:dhakapost.com+OR+site:jagonews24.com)+(গার্মেন্টস+OR+তৈরি+পোশাক+OR+টেক্সটাইল+OR+পলিটেকনিক+OR+রপ্তানি)+when:14d&hl=bn&gl=BD&ceid=BD:bn"),
-    ("গার্মেন্টস ও রপ্তানি সংগঠন", "https://news.google.com/rss/search?q=(BGMEA+OR+BKMEA+OR+BTMA+OR+বিজিএমইএ+OR+বিকেএমইএ+OR+বিটিএমএ)+when:14d&hl=bn&gl=BD&ceid=BD:bn"),
+    ("টেক্সটাইল ইন্টার্নশিপ ও ট্রেইনি", "https://news.google.com/rss/search?q=(%22textile+internship%22+OR+%22industrial+attachment%22+OR+%22trainee+textile%22+OR+%22garments+internship%22+OR+%22ইন্টার্নশিপ%22+OR+%22ইন্ডাস্ট্রিয়াল+অ্যাটাচমেন্ট%22)+(textile+OR+garments+OR+টেক্সটাইল+OR+গার্মেন্টস)+when:2d&hl=bn&gl=BD&ceid=BD:bn"),
+    ("টেক্সটাইল ও গাইডলাইন", "https://news.google.com/rss/search?q=(textile+OR+garments+OR+%22wet+processing%22+OR+merchandising+OR+টেক্সটাইল+OR+গার্মেন্টস)+(guideline+OR+career+OR+গাইডলাইন+OR+ক্যারিয়ার+OR+প্রস্তুতি)+when:2d&hl=bn&gl=BD&ceid=BD:bn"),
+    ("Daily Campus (কারিগরি ও ভর্তি)", "https://news.google.com/rss/search?q=site:thedailycampus.com+(কারিগরি+OR+পলিটেকনিক+OR+ডিপ্লোমা+OR+টেক্সটাইল+OR+বুটেক্স+OR+ডুয়েট+OR+নিবন্ধন)+when:2d&hl=bn&gl=BD&ceid=BD:bn"),
+    ("জাতীয় অর্থনীতি ও ক্যাম্পাস", "https://news.google.com/rss/search?q=(site:tbsnews.net+OR+site:bonikbarta.net+OR+site:dhakapost.com+OR+site:jagonews24.com)+(গার্মেন্টস+OR+তৈরি+পোশাক+OR+টেক্সটাইল+OR+পলিটেকনিক+OR+রপ্তানি)+when:2d&hl=bn&gl=BD&ceid=BD:bn"),
+    ("গার্মেন্টস ও রপ্তানি সংগঠন", "https://news.google.com/rss/search?q=(BGMEA+OR+BKMEA+OR+BTMA+OR+বিজিএমইএ+OR+বিকেএমইএ+OR+বিটিএমএ)+when:2d&hl=bn&gl=BD&ceid=BD:bn"),
     ("Textile Today", "https://www.textiletoday.com.bd/feed/"),
     ("Textile Focus", "https://textilefocus.com/feed/"),
     ("RMG Bangladesh", "https://rmgbd.net/feed/"),
@@ -88,21 +88,92 @@ JUNK = re.compile(
     re.I,
 )
 
-SESSION_RE = re.compile(r"202[56][-–/](202[67]|2[67])|২০২[৫৬][-–/](২০২[৬৭]|২[৬৭])")
+SESSION_RE = re.compile(r"202[567][-–/](202[678]|2[678])|২০২[৫৬৭][-–/](২০২[৬৭৮]|২[৬৭৮])")
 OLD_YEAR_RE = re.compile(r"\b20(1[0-9]|2[0-5])\b|২০(১[০-৯]|২[০-৫])")
-OLD_2026_RE = re.compile(
-    r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?)\s*,?\s*2026|"
-    r"(?:জানুয়ারি|জানুয়ারি|ফেব্রুয়ারি|ফেব্রুয়ারি|মার্চ|এপ্রিল|মে|জুন|জুলাই|আগস্ট|সেপ্টেম্বর|অক্টোবর)\s*,?\s*২০২৬|"
-    r"2026[-/.](0?[1-9]|10)[-/.]\d{1,2}|\d{1,2}[-/.](0?[1-9]|10)[-/.]2026",
-    re.I,
-)
 
-OUT = os.path.join(os.path.dirname(__file__), "..", "news.json")
+MONTH_MAP = {
+    "jan": 1, "january": 1, "জানুয়ারি": 1, "জানুয়ারি": 1,
+    "feb": 2, "february": 2, "ফেব্রুয়ারি": 2, "ফেব্রুয়ারি": 2,
+    "mar": 3, "march": 3, "মার্চ": 3,
+    "apr": 4, "april": 4, "এপ্রিল": 4,
+    "may": 5, "মে": 5,
+    "jun": 6, "june": 6, "জুন": 6,
+    "jul": 7, "july": 7, "জুলাই": 7,
+    "aug": 8, "august": 8, "আগস্ট": 8,
+    "sep": 9, "september": 9, "সেপ্টেম্বর": 9,
+    "oct": 10, "october": 10, "অক্টোবর": 10,
+    "nov": 11, "november": 11, "নভেম্বর": 11,
+    "dec": 12, "december": 12, "ডিসেম্বর": 12,
+}
+
+BASE_DIR = os.path.dirname(__file__)
+OUT = os.path.join(BASE_DIR, "..", "news.json")
+SEEN_FILE = os.path.join(BASE_DIR, "..", "seen.json")
+
 HDR = {
     "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
 }
+
+BD_TZ = datetime.timezone(datetime.timedelta(hours=6))
 NOW = int(time.time() * 1000)
-CUTOFF = NOW - (30 * 24 * 60 * 60 * 1000)
+CUTOFF = NOW - (2 * 24 * 60 * 60 * 1000)        # শুধু গত ২ দিনের (৪৮ ঘণ্টা) খবর রাখবে, এর আগের সব মুছে যাবে
+PUSH_CUTOFF = NOW - (24 * 60 * 60 * 1000)       # শুধু গত ২৪ ঘণ্টার খবরে পুশ নোটিফিকেশন
+
+
+def make_ts(y, mo, d):
+    try:
+        if not (2000 <= y <= 2100 and 1 <= mo <= 12 and 1 <= d <= 31):
+            return None
+        now_bd = datetime.datetime.now(BD_TZ)
+        if (y, mo, d) == (now_bd.year, now_bd.month, now_bd.day):
+            return NOW
+        dt = datetime.datetime(y, mo, d, 12, 0, tzinfo=BD_TZ)
+        ts = int(dt.timestamp() * 1000)
+        return NOW if ts > NOW else ts
+    except ValueError:
+        return None
+
+
+def parse_text_date(txt):
+    if not txt:
+        return None
+    m = re.search(r"\b(20\d{2}|২০[০-৯]{2})[-/.](\d{1,2}|[০-৯]{1,2})[-/.](\d{1,2}|[০-৯]{1,2})\b", txt)
+    if m:
+        ts = make_ts(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+        if ts:
+            return ts
+
+    m = re.search(r"\b(\d{1,2}|[০-৯]{1,2})[-/.](\d{1,2}|[০-৯]{1,2})[-/.](20\d{2}|২০[০-৯]{2})\b", txt)
+    if m:
+        ts = make_ts(int(m.group(3)), int(m.group(2)), int(m.group(1)))
+        if ts:
+            return ts
+
+    m = re.search(
+        r"\b(\d{1,2}|[০-৯]{1,2})\s+([A-Za-z]+|জানুয়ারি|জানুয়ারি|ফেব্রুয়ারি|ফেব্রুয়ারি|মার্চ|এপ্রিল|মে|জুন|জুলাই|আগস্ট|সেপ্টেম্বর|অক্টোবর|নভেম্বর|ডিসেম্বর)[,\s]+(20\d{2}|২০[০-৯]{2})\b",
+        txt,
+        re.I,
+    )
+    if m:
+        mo = MONTH_MAP.get(m.group(2).lower())
+        if mo:
+            ts = make_ts(int(m.group(3)), mo, int(m.group(1)))
+            if ts:
+                return ts
+
+    m = re.search(
+        r"\b([A-Za-z]+|জানুয়ারি|জানুয়ারি|ফেব্রুয়ারি|ফেব্রুয়ারি|মার্চ|এপ্রিল|মে|জুন|জুলাই|আগস্ট|সেপ্টেম্বর|অক্টোবর|নভেম্বর|ডিসেম্বর)\s+(\d{1,2}|[০-৯]{1,2})[,\s]+(20\d{2}|২০[০-৯]{2})\b",
+        txt,
+        re.I,
+    )
+    if m:
+        mo = MONTH_MAP.get(m.group(1).lower())
+        if mo:
+            ts = make_ts(int(m.group(3)), mo, int(m.group(2)))
+            if ts:
+                return ts
+
+    return None
 
 
 def is_clean(title, link):
@@ -113,29 +184,25 @@ def is_clean(title, link):
     if JUNK.search(combined):
         return False
     cleaned_session = SESSION_RE.sub("", combined)
-    if OLD_YEAR_RE.search(cleaned_session) or OLD_2026_RE.search(cleaned_session):
+    if OLD_YEAR_RE.search(cleaned_session):
         return False
     return True
 
 
-def extract_row_ts(tag):
-    row = tag.find_parent(["tr", "li"])
+def extract_row_ts(tag, link=""):
+    ts = parse_text_date(link)
+    if ts:
+        return ts, True
+    row = tag.find_parent(["tr", "li", "article"])
     if not row:
-        return NOW
-    txt = row.get_text(" ", strip=True)
-    m = re.search(r"\b(20\d{2})[-/.](\d{1,2})[-/.](\d{1,2})\b", txt)
-    if m:
-        y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
-    else:
-        m = re.search(r"\b(\d{1,2})[-/.](\d{1,2})[-/.](20\d{2})\b", txt)
-        if not m:
-            return NOW
-        d, mo, y = int(m.group(1)), int(m.group(2)), int(m.group(3))
-    try:
-        dt = datetime.datetime(y, mo, d, tzinfo=datetime.timezone.utc)
-        return int(dt.timestamp() * 1000)
-    except ValueError:
-        return NOW
+        cand = tag.find_parent(["div", "p", "td"])
+        if cand and len(cand.get_text(" ", strip=True)) <= 350:
+            row = cand
+    if row:
+        ts = parse_text_date(row.get_text(" ", strip=True))
+        if ts:
+            return ts, True
+    return NOW, False
 
 
 def get(url):
@@ -160,14 +227,22 @@ def fetch_feed(item):
             link = e.get("link", "")
             if not is_clean(title, link):
                 continue
-            t = calendar.timegm(e.published_parsed) * 1000 if e.get("published_parsed") else NOW
+            parsed_dt = e.get("published_parsed") or e.get("updated_parsed")
+            if parsed_dt:
+                t = calendar.timegm(parsed_dt) * 1000
+                if t > NOW:
+                    t = NOW
+                has_date = True
+            else:
+                t = NOW
+                has_date = False
             if t < CUTOFF:
                 continue
             img = ""
             if e.get("media_thumbnail"):
                 img = e.media_thumbnail[0].get("url", "")
             desc = "" if is_gnews else BeautifulSoup(e.get("summary", ""), "html.parser").get_text(" ", strip=True)[:220]
-            out.append(dict(title=title, link=link, src=name, t=t, desc=desc, img=img))
+            out.append(dict(title=title, link=link, src=name, t=t, desc=desc, img=img, has_date=has_date))
     except Exception as ex:
         print("FEED FAIL", name, ex)
     return out
@@ -195,20 +270,19 @@ def fetch_page(item):
             if not notice_box and not any(
                 k in link.lower()
                 for k in (
-                    "jobdetails", "/site/notices", "/site/view", "/notice", "/news",
-                    "/office_order", "/admission", "/circular", "/press", "/career",
-                    "/job", "/recruitment", "/intern", "/soldier", "/sailor", "/airmen",
-                    "/officer", "/join", ".pdf"
+                    "jobdetails", "/site/notices", "/site/view", "/notice", "/news", "/office_order",
+                    "/admission", "/circular", "/press", "/career", "/job", "/recruitment", "/intern",
+                    "/soldier", "/sailor", "/airmen", "/officer", "/join", ".pdf"
                 )
             ):
                 continue
             if not is_clean(text, link):
                 continue
-            t = extract_row_ts(a)
+            t, has_date = extract_row_ts(a, link)
             if t < CUTOFF:
                 continue
             seen.add(link)
-            out.append(dict(title=text, link=link, src=name, t=t, desc="", img=""))
+            out.append(dict(title=text, link=link, src=name, t=t, desc="", img="", has_date=has_date))
     except Exception as ex:
         print("PAGE FAIL", name, ex)
     return out
@@ -289,22 +363,35 @@ def main():
         for i in raw_old
         if i.get("t", 0) >= CUTOFF and is_clean(i.get("title", ""), i.get("link", ""))
     }
+
+    initializing_seen = not os.path.exists(SEEN_FILE)
+    seen_list = [] if initializing_seen else json.load(open(SEEN_FILE, encoding="utf-8"))
+    seen_set = set(seen_list) | {i["link"] for i in raw_old}
+
     fresh = []
     with ThreadPoolExecutor(max_workers=10) as ex:
         results = list(ex.map(fetch_feed, FEEDS)) + list(ex.map(fetch_page, PAGES))
-    for group in results:
-         for it in group:
-              if it["link"] in old:
-                  continue
-              it["t"] = NOW
-              old[it["link"]] = it
-              fresh.append(it)
-
+        for group in results:
+            for it in group:
+                link = it["link"]
+                if link in old or link in seen_set:
+                    continue
+                seen_set.add(link)
+                has_date = it.pop("has_date", False)
+                old[link] = it
+                if has_date:
+                    if it["t"] >= PUSH_CUTOFF:
+                        fresh.append(it)
+                elif not first_run and not initializing_seen:
+                    fresh.append(it)
 
     items = sorted(old.values(), key=lambda i: i["t"], reverse=True)[:600]
     json.dump(items, open(OUT, "w", encoding="utf-8"), ensure_ascii=False)
-    print("new:", len(fresh), "total:", len(items))
-    if not first_run and len(old) > len(fresh):
+    json.dump(list(seen_set)[-5000:], open(SEEN_FILE, "w", encoding="utf-8"), ensure_ascii=False)
+
+    fresh.sort(key=lambda i: i["t"], reverse=True)
+    print("new_push:", len(fresh), "total:", len(items))
+    if fresh:
         push([i for i in fresh if NOTIFY.search(i["src"] + " " + i["title"] + " " + i["desc"])])
 
 
